@@ -15,6 +15,12 @@ Style for this changelog (keep to it so entries stay uniform):
 - Small related fixes may share one bullet. No trailing period on bullets.
 -->
 
+v1.13.1 (not yet released)
+--------------------------
+
+- BUG: Downloading a published dataset whose data is partly missing shows a
+  clear message instead of failing, and is not retried on every visit
+
 v1.13.0 (04Aug26)
 -----------------
 
