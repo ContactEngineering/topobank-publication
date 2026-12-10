@@ -40,6 +40,7 @@ class PublicationSerializer(serializers.HyperlinkedModelSerializer):
             "publisher",
             "publisher_orcid_id",
             "version",
+            "version_notes",
             "datetime",
             "license",
             "authors_json",

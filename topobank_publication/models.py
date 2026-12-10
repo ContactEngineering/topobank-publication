@@ -26,6 +26,9 @@ from .utils import (EMPTY_DATASET_MESSAGE, AlreadyPublishedException,
 _log = logging.getLogger(__name__)
 
 MAX_LEN_AUTHORS_FIELD = 512
+# Upper limit for the description of what changed in a new version. Enough for
+# a short change log, short enough to stay a summary in the DOI record.
+MAX_LEN_VERSION_NOTES = 2000
 
 CITATION_FORMAT_FLAVORS = ["html", "ris", "bibtex", "biblatex"]
 DEFAULT_KEYWORDS = ["surface", "topography"]
@@ -93,6 +96,12 @@ class Publication(PublicationDOIMixin, models.Model):
         max_length=12, choices=LICENSE_CHOICES, blank=False, default=""
     )
     authors_json = models.JSONField(default=list)
+    # Free-text description of what changed relative to the previous version
+    # (a change log). Always empty for the first version, which has no
+    # predecessor to differ from.
+    version_notes = models.TextField(
+        blank=True, default="", max_length=MAX_LEN_VERSION_NOTES
+    )
     datacite_json = models.JSONField(default=dict)
     container = models.FileField(max_length=50, default="")
     doi_name = models.CharField(
@@ -335,7 +344,13 @@ class Publication(PublicationDOIMixin, models.Model):
         _log.info("Done.")
 
     @staticmethod
-    def publish(surface: Surface, license: str, publisher, authors: list[dict]):
+    def publish(
+        surface: Surface,
+        license: str,
+        publisher,
+        authors: list[dict],
+        version_notes: str = "",
+    ):
         """
         Publish surface.
 
@@ -354,6 +369,12 @@ class Publication(PublicationDOIMixin, models.Model):
             List of authors as list of dicts, where each dict has the
             form as in the example below. Will be saved as-is in JSON
             format and will be used for creating a DOI.
+        version_notes : str, optional
+            Description of what changed relative to the previous version
+            (a change log). Only stored for versions after the first; for the
+            first version there is no previous version, so it is ignored.
+            Leading and trailing whitespace is removed.
+            (Default: "")
 
         Returns
         -------
@@ -405,6 +426,20 @@ class Publication(PublicationDOIMixin, models.Model):
         # Validate authors (no DB access, safe to do before locking)
         #
         authors = Authors(authors)
+
+        #
+        # Validate version notes (no DB access, safe to do before locking)
+        #
+        if version_notes is None:
+            version_notes = ""
+        if not isinstance(version_notes, str):
+            raise PublicationException("Version notes must be text.")
+        version_notes = version_notes.strip()
+        if len(version_notes) > MAX_LEN_VERSION_NOTES:
+            raise PublicationException(
+                f"Version notes must not be longer than {MAX_LEN_VERSION_NOTES} "
+                f"characters."
+            )
 
         with transaction.atomic():
             #
@@ -486,6 +521,8 @@ class Publication(PublicationDOIMixin, models.Model):
                 version = latest_publication.version + 1
             else:
                 version = 1
+                # Nothing to describe changes relative to
+                version_notes = ""
 
             #
             # Save local reference for the publication
@@ -496,6 +533,7 @@ class Publication(PublicationDOIMixin, models.Model):
                 authors_json=authors.model_dump(),
                 license=license,
                 version=version,
+                version_notes=version_notes,
                 publisher=publisher,
                 publisher_orcid_id=publisher.orcid_id,
             )

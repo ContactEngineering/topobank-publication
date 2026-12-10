@@ -15,6 +15,12 @@ Style for this changelog (keep to it so entries stay uniform):
 - Small related fixes may share one bullet. No trailing period on bullets.
 -->
 
+v1.14.0 (not yet released)
+--------------------------
+
+- ENH: A new version of a dataset can describe what changed since the previous
+  one; the description is shown by the API and included in the DOI record
+
 v1.13.0 (04Aug26)
 -----------------
 
