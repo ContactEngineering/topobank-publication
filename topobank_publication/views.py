@@ -178,6 +178,12 @@ def publish(request):
     authors = request.data.get("authors")
 
     #
+    # Get description of the changes in this version (optional, only used
+    # when publishing a new version of an already published dataset)
+    #
+    version_notes = request.data.get("version_notes", "")
+
+    #
     # Check if the request is malformed
     #
     if license is None:
@@ -197,7 +203,9 @@ def publish(request):
     # Publish
     #
     try:
-        publication = Publication.publish(surface, license, request.user, authors)
+        publication = Publication.publish(
+            surface, license, request.user, authors, version_notes=version_notes
+        )
         return Response({"dataset_id": publication.surface.id})
     except NewPublicationTooFastException as rate_limit_exception:
         return HttpResponse(

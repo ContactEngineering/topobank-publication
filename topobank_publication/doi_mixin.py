@@ -456,12 +456,7 @@ class PublicationDOIMixin(DOICreationMixin):
                 },
                 OPEN_ACCESS_RIGHTS,
             ],
-            "descriptions": [
-                {
-                    "descriptionType": "Abstract",
-                    "description": self.surface.description,
-                }
-            ],
+            "descriptions": self._build_descriptions(),
             "schemaVersion": "http://datacite.org/schema/kernel-4",
         }
 
@@ -473,6 +468,31 @@ class PublicationDOIMixin(DOICreationMixin):
             metadata["sizes"] = [f"{container_size} bytes"]
 
         return metadata
+
+    def _build_descriptions(self) -> list:
+        """
+        Build the list of descriptions.
+
+        The abstract is the description of the dataset. A new version of a
+        dataset may carry a description of what changed relative to the
+        previous version; it is reported as a description of type "Other",
+        which is where DataCite (and e.g. Zenodo) put free-text notes that
+        are not an abstract, a method or a table of contents.
+        """
+        descriptions = [
+            {
+                "descriptionType": "Abstract",
+                "description": self.surface.description,
+            }
+        ]
+        if self.version_notes:
+            descriptions.append(
+                {
+                    "descriptionType": "Other",
+                    "description": self.version_notes,
+                }
+            )
+        return descriptions
 
     def _build_related_identifiers(self) -> list:
         """
