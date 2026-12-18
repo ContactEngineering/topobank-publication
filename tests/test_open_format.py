@@ -278,3 +278,24 @@ def test_dry_run_rebuilds_nothing(old_pub_with_doi):
     call_command("renew_containers", "--add-open-format-copies", "--dry-run")
 
     assert not container_holds_netcdf_copies(old_pub_with_doi)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("missing_container", [False, True])
+def test_publication_without_doi_is_left_alone_while_a_copy_is_missing(
+    mocker, processed_pub, missing_container
+):
+    """The option leaves publications with a missing or outdated copy alone,
+    also those without a DOI or without a container."""
+    processed_pub.renew_container()
+    if missing_container:
+        processed_pub.container.delete(save=True)
+    _outdate(processed_pub.surface.topography_set.first())
+    renew = mocker.patch("topobank_publication.models.Publication.renew_container")
+
+    call_command("renew_containers", "--add-open-format-copies")
+    renew.assert_not_called()
+
+    # Without the option, these are renewed as before
+    call_command("renew_containers")
+    renew.assert_called_once()

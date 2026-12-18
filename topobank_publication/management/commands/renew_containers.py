@@ -41,11 +41,12 @@ class Command(BaseCommand):
             help='Also rebuild containers of publications with a DOI that lack '
                  'the NetCDF copy of a measurement. Publications with a '
                  'measurement whose copy is missing or out of date are left '
-                 'alone; reprocess those first (reprocess_outdated).',
+                 'alone, with or without a DOI; reprocess those first '
+                 '(reprocess_outdated).',
         )
 
-    def _should_add_open_format_copies(self, pub):
-        """Whether a container lacks NetCDF copies that could now be added."""
+    def _open_format_copies_ready(self, pub):
+        """Whether every measurement of a publication has a current NetCDF copy."""
         without_copy = measurements_without_netcdf_copy(pub)
         if without_copy:
             self.stdout.write(self.style.WARNING(
@@ -53,6 +54,10 @@ class Command(BaseCommand):
                 f"{len(without_copy)} of its measurements have no current "
                 f"NetCDF copy. Reprocess them first."))
             return False
+        return True
+
+    def _container_lacks_netcdf_copies(self, pub):
+        """Whether a container lacks NetCDF copies that could now be added."""
         try:
             return not container_holds_netcdf_copies(pub)
         except Exception as exc:
@@ -102,11 +107,22 @@ class Command(BaseCommand):
             #  - asked to add open-format copies, container lacks them and
             #    they all exist       -> rebuild, even with a DOI
             #
+            # When asked to add open-format copies, a publication with a
+            # measurement whose copy is missing or out of date is left alone
+            # whatever its DOI and container, as the option promises: a
+            # container built now would lack that copy.
+            #
+            if (
+                options['add_open_format_copies']
+                and not self._open_format_copies_ready(pub)
+            ):
+                num_skipped += 1
+                continue
             if (
                 has_container
                 and pub.has_doi
                 and options['add_open_format_copies']
-                and self._should_add_open_format_copies(pub)
+                and self._container_lacks_netcdf_copies(pub)
             ):
                 self.stdout.write(
                     f"Adding NetCDF copies to the container of publication "
