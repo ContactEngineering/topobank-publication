@@ -32,6 +32,29 @@ CATALOG = {
     "url": "https://contact.engineering/",
 }
 
+# Vocabularies used next to schema.org. Harvesters that grade semantic
+# interoperability discount schema.org as the vocabulary everyone uses and look
+# for terms from other registered ones. Each prefix below is used for statements
+# schema.org either cannot make or makes less precisely: access rights as a
+# controlled term (Dublin Core), provenance (PROV) and the exact size of the
+# download (DCAT).
+VOCABULARIES = {
+    "dct": "http://purl.org/dc/terms/",
+    "dcat": "http://www.w3.org/ns/dcat#",
+    "prov": "http://www.w3.org/ns/prov#",
+}
+
+CONTEXT = ["https://schema.org", VOCABULARIES]
+
+# Open access, as a term of the COAR access rights vocabulary. Says the same as
+# the `openAccess` rights entry of the DataCite record.
+OPEN_ACCESS_URI = "http://purl.org/coar/access_right/c_abf2"
+
+# DCAT names a media type by its entry in the IANA registry.
+IANA_MEDIA_TYPES = "https://www.iana.org/assignments/media-types/"
+
+XSD_DATETIME = "http://www.w3.org/2001/XMLSchema#dateTime"
+
 PUBLISHER = {
     "@type": "Organization",
     "name": "contact.engineering",
@@ -86,6 +109,66 @@ def _collections(publication):
     ]
 
 
+def _distribution(publication, download_url):
+    """Build the description of the downloadable container archive."""
+    distribution = {
+        "@type": "DataDownload",
+        "contentUrl": download_url,
+        "encodingFormat": CONTAINER_MIME_TYPE,
+        "dcat:downloadURL": {"@id": download_url},
+        "dcat:mediaType": {"@id": IANA_MEDIA_TYPES + CONTAINER_MIME_TYPE},
+    }
+    # The container is built asynchronously after publication, so its size is
+    # unknown until then.
+    size = publication.container_size
+    if size is not None:
+        distribution["contentSize"] = f"{size} bytes"
+        distribution["dcat:byteSize"] = size
+    return distribution
+
+
+def _variables_measured(publication):
+    """
+    Build the list of quantities the dataset holds.
+
+    Every measurement of a dataset is a map or a profile of surface height, so
+    that is the one variable there is. The unit is only stated if all
+    measurements agree on it.
+    """
+    variable = {
+        "@type": "PropertyValue",
+        "name": "height",
+        "description": "Surface height as a function of lateral position",
+    }
+    units = set(
+        publication.surface.topography_set.exclude(unit=None)
+        .values_list("unit", flat=True)
+        .distinct()
+    )
+    if len(units) == 1:
+        variable["unitText"] = units.pop()
+    return [variable]
+
+
+def _provenance(publication):
+    """Build the PROV statements on who made the dataset and when."""
+    provenance = {
+        # The published dataset is a frozen copy, made when it was published.
+        "prov:generatedAtTime": {
+            "@value": publication.datetime.isoformat(),
+            "@type": XSD_DATETIME,
+        },
+    }
+    agents = [
+        {"@id": f"https://orcid.org/{author['orcid_id']}"}
+        for author in publication.authors_json
+        if author.get("orcid_id")
+    ]
+    if agents:
+        provenance["prov:wasAttributedTo"] = agents
+    return provenance
+
+
 def schema_org_dataset(publication, request):
     """
     Build the schema.org Dataset description of a publication.
@@ -118,7 +201,7 @@ def schema_org_dataset(publication, request):
     identifier = publication.doi_url or landing_page
 
     dataset = {
-        "@context": "https://schema.org",
+        "@context": CONTEXT,
         "@type": "Dataset",
         "@id": identifier,
         "identifier": identifier,
@@ -138,16 +221,14 @@ def schema_org_dataset(publication, request):
         # be obtained at all.
         "isAccessibleForFree": True,
         "conditionsOfAccess": "open access",
+        "dct:accessRights": {"@id": OPEN_ACCESS_URI},
         # Where the data itself can be downloaded. Without this, the document
         # describes the landing page only and gives no route to the data.
-        "distribution": [
-            {
-                "@type": "DataDownload",
-                "contentUrl": download_url,
-                "encodingFormat": CONTAINER_MIME_TYPE,
-            }
-        ],
+        "distribution": [_distribution(publication, download_url)],
+        # What the data is a measurement of.
+        "variableMeasured": _variables_measured(publication),
     }
+    dataset.update(_provenance(publication))
 
     if surface.description:
         dataset["description"] = surface.description

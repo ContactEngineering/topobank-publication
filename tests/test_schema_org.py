@@ -26,7 +26,9 @@ def described(rf, example_pub):
 
 @pytest.mark.django_db
 def test_document_is_a_dataset(described):
-    assert described["@context"] == "https://schema.org"
+    # schema.org stays the default vocabulary, so that every unprefixed term
+    # is still read as a schema.org one.
+    assert described["@context"][0] == "https://schema.org"
     assert described["@type"] == "Dataset"
 
 
@@ -53,6 +55,83 @@ def test_data_download_is_included(described, example_pub):
             kwargs={"short_url": example_pub.short_url},
         )
     )
+
+
+@pytest.mark.django_db
+def test_size_of_the_download_is_omitted_until_the_container_exists(described):
+    """The container is built asynchronously, so there may be nothing to size."""
+    distribution = described["distribution"][0]
+
+    assert "contentSize" not in distribution
+    assert "dcat:byteSize" not in distribution
+
+
+@pytest.mark.django_db
+def test_size_of_the_download_is_stated(rf, example_pub):
+    example_pub.renew_container()
+
+    distribution = schema_org_dataset(example_pub, rf.get("/go/abcde/"))[
+        "distribution"
+    ][0]
+
+    size = example_pub.container.size
+    assert size > 0
+    assert distribution["contentSize"] == f"{size} bytes"
+    assert distribution["dcat:byteSize"] == size
+
+
+@pytest.mark.django_db
+def test_measured_variable_is_height_with_its_unit(described, example_pub):
+    units = set(example_pub.surface.topography_set.values_list("unit", flat=True))
+    assert len(units) == 1
+
+    assert described["variableMeasured"] == [
+        {
+            "@type": "PropertyValue",
+            "name": "height",
+            "description": "Surface height as a function of lateral position",
+            "unitText": units.pop(),
+        }
+    ]
+
+
+@pytest.mark.django_db
+def test_unit_is_omitted_when_measurements_disagree(rf, example_authors):
+    user = UserFactory()
+    surface = SurfaceFactory(created_by=user)
+    Topography1DFactory(surface=surface, unit="nm")
+    Topography1DFactory(surface=surface, unit="µm")
+    publication = Publication.publish(surface, "cc0-1.0", user, example_authors)
+
+    described = schema_org_dataset(publication, rf.get("/go/abcde/"))
+
+    assert "unitText" not in described["variableMeasured"][0]
+
+
+@pytest.mark.django_db
+def test_terms_of_other_registered_vocabularies_are_used(described, example_pub):
+    """Each declared vocabulary has to be used, not just declared."""
+    prefixes = described["@context"][1]
+    assert prefixes == {
+        "dct": "http://purl.org/dc/terms/",
+        "dcat": "http://www.w3.org/ns/dcat#",
+        "prov": "http://www.w3.org/ns/prov#",
+    }
+
+    assert described["dct:accessRights"] == {
+        "@id": "http://purl.org/coar/access_right/c_abf2"
+    }
+    assert described["prov:generatedAtTime"]["@value"] == (
+        example_pub.datetime.isoformat()
+    )
+    assert described["prov:wasAttributedTo"] == [
+        {"@id": creator["@id"]} for creator in described["creator"] if "@id" in creator
+    ]
+    distribution = described["distribution"][0]
+    assert distribution["dcat:downloadURL"] == {"@id": distribution["contentUrl"]}
+    assert distribution["dcat:mediaType"] == {
+        "@id": "https://www.iana.org/assignments/media-types/application/zip"
+    }
 
 
 @pytest.mark.django_db
