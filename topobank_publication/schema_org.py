@@ -15,6 +15,7 @@ from django.conf import settings
 from django.urls import reverse
 
 from .models import DEFAULT_KEYWORDS
+from .open_format import NETCDF_MIME_TYPE, netcdf_copies
 
 # Language of the descriptive metadata. The application is English-only, as is
 # all of its guidance to authors.
@@ -22,6 +23,11 @@ METADATA_LANGUAGE = "en"
 
 # MIME type of the published container archive, as served by the download view.
 CONTAINER_MIME_TYPE = "application/zip"
+
+# Largest number of per-measurement downloads listed. The description is
+# embedded in every landing page, and a dataset can hold hundreds of
+# measurements; the container always holds all of them.
+MAX_MEASUREMENT_DISTRIBUTIONS = 100
 
 # Media type this description is served as.
 JSONLD_CONTENT_TYPE = "application/ld+json"
@@ -127,6 +133,41 @@ def _distribution(publication, download_url):
     return distribution
 
 
+def _measurement_distributions(publication, request):
+    """
+    Build the descriptions of the per-measurement downloads.
+
+    The container holds the files as the instruments wrote them, often in a
+    proprietary format, and is one large archive. These are the same heights,
+    one measurement at a time, in an open format.
+    """
+    copies = netcdf_copies(publication)[:MAX_MEASUREMENT_DISTRIBUTIONS]
+    distributions = []
+    for measurement, copy in copies:
+        url = request.build_absolute_uri(
+            reverse(
+                "publication:download-measurement-netcdf",
+                kwargs={
+                    "short_url": publication.short_url,
+                    "measurement_id": measurement.pk,
+                },
+            )
+        )
+        distribution = {
+            "@type": "DataDownload",
+            "name": measurement.name,
+            "contentUrl": url,
+            "encodingFormat": NETCDF_MIME_TYPE,
+            "dcat:downloadURL": {"@id": url},
+            "dcat:mediaType": {"@id": IANA_MEDIA_TYPES + NETCDF_MIME_TYPE},
+        }
+        if copy.size_bytes is not None:
+            distribution["contentSize"] = f"{copy.size_bytes} bytes"
+            distribution["dcat:byteSize"] = copy.size_bytes
+        distributions.append(distribution)
+    return distributions
+
+
 def _variables_measured(publication):
     """
     Build the list of quantities the dataset holds.
@@ -222,7 +263,10 @@ def schema_org_dataset(publication, request):
         "dct:accessRights": {"@id": OPEN_ACCESS_URI},
         # Where the data itself can be downloaded. Without this, the document
         # describes the landing page only and gives no route to the data.
-        "distribution": [_distribution(publication, download_url)],
+        "distribution": [
+            _distribution(publication, download_url),
+            *_measurement_distributions(publication, request),
+        ],
         # What the data is a measurement of.
         "variableMeasured": _variables_measured(publication),
     }

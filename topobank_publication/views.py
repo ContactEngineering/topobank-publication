@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db import IntegrityError
-from django.http import (Http404, HttpResponseBadRequest,
+from django.http import (FileResponse, Http404, HttpResponseBadRequest,
                          HttpResponseForbidden, JsonResponse)
 from django.shortcuts import HttpResponse, get_object_or_404, redirect
 from rest_framework import mixins, status, viewsets
@@ -14,8 +14,10 @@ from rest_framework.decorators import api_view
 from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 from topobank.manager.models import Surface
+from topobank_file_processing.files import SQUEEZED_FILENAME
 
 from .models import Publication, PublicationCollection
+from .open_format import NETCDF_MIME_TYPE, netcdf_filename
 from .schema_org import JSONLD_CONTENT_TYPE, schema_org_dataset
 from .serializers import PublicationCollectionSerializer, PublicationSerializer
 from .signposting import add_signposting
@@ -302,6 +304,34 @@ def download_container(request, short_url):
     )
     response["Content-Disposition"] = (
         f'attachment; filename="{os.path.basename(pub.container_storage_path)}"'
+    )
+    return add_signposting(response, pub, request)
+
+
+def download_measurement_netcdf(request, short_url, measurement_id):
+    """Download the NetCDF copy of one measurement of a published dataset."""
+    pub = get_object_or_404(Publication, short_url=short_url)
+
+    # As for the container: public, but checked anyway
+    if not pub.surface.has_permission(request.user, "view"):
+        return HttpResponseForbidden()
+
+    # A measurement of another dataset is not found here, whoever may see it
+    measurement = get_object_or_404(pub.surface.topography_set, pk=measurement_id)
+    if not measurement.squeezed_datafile_is_current():
+        raise Http404()
+    copy = measurement.derived_file(SQUEEZED_FILENAME)
+
+    if getattr(settings, "USE_S3_STORAGE", False):
+        return add_signposting(redirect(copy.url), pub, request)
+
+    # Streamed: a measurement can be large, and reading it whole would hold it
+    # in the memory of the web worker for every concurrent download
+    response = FileResponse(
+        copy.open("rb"),
+        as_attachment=True,
+        filename=netcdf_filename(pub, measurement),
+        content_type=NETCDF_MIME_TYPE,
     )
     return add_signposting(response, pub, request)
 

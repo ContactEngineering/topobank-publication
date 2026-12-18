@@ -24,6 +24,10 @@ v1.14.0 (not yet released)
   and that the measured variable is surface height, with its unit
 - ENH: The schema.org description also uses Dublin Core, DCAT and PROV terms
   for access rights, the download and who created the dataset and when
+- ENH: Each measurement of a published dataset can be downloaded on its own as
+  NetCDF, an open format, and the schema.org description lists these downloads
+- ENH: Renewing container files can add the NetCDF copy of each measurement to
+  containers built before these were bundled, on request also for those with a DOI
 - BUG: Downloading a published dataset whose data is partly missing shows a
   clear message instead of failing, and is not retried on every visit
 
