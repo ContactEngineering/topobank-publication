@@ -20,6 +20,10 @@ v1.14.0 (not yet released)
 
 - ENH: A new version of a dataset can describe what changed since the previous
   one; the description is shown by the API and included in the DOI record
+- ENH: The schema.org description of a dataset states the size of its download
+  and that the measured variable is surface height, with its unit
+- ENH: The schema.org description also uses Dublin Core, DCAT and PROV terms
+  for access rights, the download and who created the dataset and when
 - BUG: Downloading a published dataset whose data is partly missing shows a
   clear message instead of failing, and is not retried on every visit
 
