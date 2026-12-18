@@ -11,13 +11,12 @@ A copy only counts while it is current, i.e. while it holds the heights the
 metadata of the measurement describes.
 """
 
-import json
 import zipfile
 
 from django.db.models import F
 from django.utils.text import slugify
 from topobank.files.models import Manifest
-from topobank.manager.container_schema import CONTAINER_METADATA_FILENAME
+from topobank.manager.import_zip import load_container_metadata
 from topobank_file_processing.files import SQUEEZED_FILENAME
 
 # Media type of the copies.
@@ -91,7 +90,8 @@ def container_holds_netcdf_copies(publication):
     Check whether the container of a publication holds all NetCDF copies.
 
     Reads the table of contents of the stored archive, which is the only record
-    of what went into it.
+    of what went into it. Containers of either metadata layout are understood,
+    the current `index.json` and the legacy `meta.yml`.
 
     Parameters
     ----------
@@ -106,10 +106,10 @@ def container_holds_netcdf_copies(publication):
     """
     with publication.container.open("rb") as stored, zipfile.ZipFile(stored) as zf:
         names = set(zf.namelist())
-        meta = json.loads(zf.read(CONTAINER_METADATA_FILENAME))
-    for surface in meta["surfaces"]:
-        for measurement in surface.get("topographies", []):
-            copy = measurement["datafile"].get("squeezed-netcdf")
+        meta = load_container_metadata(zf)
+    for surface in meta.surfaces:
+        for measurement in surface.topographies:
+            copy = measurement.datafile.squeezed_netcdf
             if copy is None or copy not in names:
                 return False
     return True

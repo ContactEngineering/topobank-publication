@@ -11,6 +11,7 @@ import json
 import zipfile
 
 import pytest
+import yaml
 from django.core.management import call_command
 from django.urls import reverse
 from topobank.testing.factories import (SurfaceFactory, Topography1DFactory,
@@ -84,7 +85,10 @@ def test_copy_is_downloadable_by_anonymous_visitors(client, processed_pub):
     assert response["Content-Type"] == "application/x-netcdf"
     assert response["Content-Disposition"].endswith('.nc"')
     # NetCDF 3 ("CDF") or NetCDF 4, which is HDF5
-    assert response.content[:3] in (b"CDF", b"\x89HD")
+    # Streamed, not read into memory first
+    assert response.streaming
+    content = b"".join(response.streaming_content)
+    assert content[:3] in (b"CDF", b"\x89HD")
     assert 'rel="cite-as"' in response["Link"] or 'rel="describedby"' in response["Link"]
 
 
@@ -156,8 +160,11 @@ def test_unprocessed_measurements_are_not_listed(rf, processed_pub):
     assert len(described["distribution"]) == 1
 
 
-def _store_container_without_copies(publication):
-    """Replace the container by one as built before copies were bundled."""
+def _store_container_without_copies(publication, legacy=False):
+    """Replace the container by one as built before copies were bundled.
+
+    With `legacy`, the metadata is in `meta.yml`, as older versions wrote it.
+    """
     publication.renew_container()
     with publication.container.open("rb") as stored:
         original = zipfile.ZipFile(io.BytesIO(stored.read()))
@@ -173,6 +180,8 @@ def _store_container_without_copies(publication):
                     for measurement in surface["topographies"]:
                         measurement["datafile"].pop("squeezed-netcdf", None)
                 content = json.dumps(meta)
+                if legacy:
+                    name, content = "meta.yml", yaml.safe_dump(meta)
             zf.writestr(name, content)
     stripped.seek(0)
     publication.container.delete(save=False)
@@ -194,6 +203,29 @@ def test_old_container_is_recognised(processed_pub):
     _store_container_without_copies(processed_pub)
 
     assert not container_holds_netcdf_copies(processed_pub)
+
+
+@pytest.mark.django_db
+def test_legacy_container_is_recognised(processed_pub):
+    _store_container_without_copies(processed_pub, legacy=True)
+    with processed_pub.container.open("rb") as stored:
+        names = zipfile.ZipFile(stored).namelist()
+    assert "meta.yml" in names and "index.json" not in names
+
+    assert not container_holds_netcdf_copies(processed_pub)
+
+
+@pytest.mark.django_db
+def test_copies_are_added_to_a_legacy_container_with_doi(processed_pub):
+    _store_container_without_copies(processed_pub, legacy=True)
+    processed_pub.doi_name = "10.12345/ce-abcde"
+    processed_pub.doi_state = Publication.DOI_STATE_FINDABLE
+    processed_pub.save()
+
+    call_command("renew_containers", "--add-open-format-copies")
+
+    processed_pub.refresh_from_db()
+    assert container_holds_netcdf_copies(processed_pub)
 
 
 @pytest.fixture

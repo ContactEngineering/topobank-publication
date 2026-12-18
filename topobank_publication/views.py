@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db import IntegrityError
-from django.http import (Http404, HttpResponseBadRequest,
+from django.http import (FileResponse, Http404, HttpResponseBadRequest,
                          HttpResponseForbidden, JsonResponse)
 from django.shortcuts import HttpResponse, get_object_or_404, redirect
 from rest_framework import mixins, status, viewsets
@@ -325,9 +325,13 @@ def download_measurement_netcdf(request, short_url, measurement_id):
     if getattr(settings, "USE_S3_STORAGE", False):
         return add_signposting(redirect(copy.url), pub, request)
 
-    response = HttpResponse(copy.read(), content_type=NETCDF_MIME_TYPE)
-    response["Content-Disposition"] = (
-        f'attachment; filename="{netcdf_filename(pub, measurement)}"'
+    # Streamed: a measurement can be large, and reading it whole would hold it
+    # in the memory of the web worker for every concurrent download
+    response = FileResponse(
+        copy.open("rb"),
+        as_attachment=True,
+        filename=netcdf_filename(pub, measurement),
+        content_type=NETCDF_MIME_TYPE,
     )
     return add_signposting(response, pub, request)
 
