@@ -109,6 +109,21 @@ def test_unit_is_omitted_when_measurements_disagree(rf, example_authors):
 
 
 @pytest.mark.django_db
+def test_unit_is_omitted_when_a_measurement_has_none(rf, example_pub):
+    """A known unit is not shared by a measurement whose unit is unknown."""
+    Topography1DFactory(surface=example_pub.surface)
+    measurement = example_pub.surface.topography_set.last()
+    type(measurement).objects.filter(pk=measurement.pk).update(unit=None)
+    assert set(
+        example_pub.surface.topography_set.values_list("unit", flat=True)
+    ) == {"nm", None}
+
+    described = schema_org_dataset(example_pub, rf.get("/go/abcde/"))
+
+    assert "unitText" not in described["variableMeasured"][0]
+
+
+@pytest.mark.django_db
 def test_terms_of_other_registered_vocabularies_are_used(described, example_pub):
     """Each declared vocabulary has to be used, not just declared."""
     prefixes = described["@context"][1]
