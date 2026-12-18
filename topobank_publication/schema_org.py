@@ -133,7 +133,7 @@ def _variables_measured(publication):
 
     Every measurement of a dataset is a map or a profile of surface height, so
     that is the one variable there is. The unit is only stated if all
-    measurements agree on it.
+    measurements agree on it; one whose unit is unknown agrees with nothing.
     """
     variable = {
         "@type": "PropertyValue",
@@ -141,11 +141,9 @@ def _variables_measured(publication):
         "description": "Surface height as a function of lateral position",
     }
     units = set(
-        publication.surface.topography_set.exclude(unit=None)
-        .values_list("unit", flat=True)
-        .distinct()
+        publication.surface.topography_set.values_list("unit", flat=True).distinct()
     )
-    if len(units) == 1:
+    if len(units) == 1 and None not in units:
         variable["unitText"] = units.pop()
     return [variable]
 
