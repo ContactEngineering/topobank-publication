@@ -44,6 +44,13 @@ urlpatterns += [
         name="download-container",
     ),
     # GET
+    # * Download one measurement of a published dataset in an open format.
+    path(
+        "<str:short_url>/measurement/<int:measurement_id>/netcdf/",
+        view=views.download_measurement_netcdf,
+        name="download-measurement-netcdf",
+    ),
+    # GET
     # * Serve the schema.org description of a published dataset. Also available
     #   by content negotiation on the `go` route below, but a URL of its own is
     #   what typed links can point at.

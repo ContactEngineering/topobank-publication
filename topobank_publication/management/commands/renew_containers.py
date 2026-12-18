@@ -3,6 +3,8 @@ import logging
 from django.core.management.base import BaseCommand
 
 from topobank_publication.models import Publication
+from topobank_publication.open_format import (container_holds_netcdf_copies,
+                                              measurements_without_netcdf_copy)
 
 _log = logging.getLogger(__name__)
 
@@ -15,6 +17,12 @@ class Command(BaseCommand):
 
     However, if a container for a surface with DOI is missing,
     it will be created.
+
+    The one exception has to be asked for with --add-open-format-copies:
+    a container that does not hold a NetCDF copy of each of its
+    measurements is rebuilt to include them, DOI or not. The data
+    files it already holds are bundled again unchanged. Its size
+    changes, so update the DOI metadata afterwards.
     """
 
     def add_arguments(self, parser):
@@ -25,6 +33,34 @@ class Command(BaseCommand):
             dest='dry_run',
             help='Just traverse publications and show what would be done.',
         )
+
+        parser.add_argument(
+            '--add-open-format-copies',
+            action='store_true',
+            dest='add_open_format_copies',
+            help='Also rebuild containers of publications with a DOI that lack '
+                 'the NetCDF copy of a measurement. Publications with a '
+                 'measurement whose copy is missing or out of date are left '
+                 'alone; reprocess those first (reprocess_outdated).',
+        )
+
+    def _should_add_open_format_copies(self, pub):
+        """Whether a container lacks NetCDF copies that could now be added."""
+        without_copy = measurements_without_netcdf_copy(pub)
+        if without_copy:
+            self.stdout.write(self.style.WARNING(
+                f"Leaving publication '{pub.short_url}' alone: "
+                f"{len(without_copy)} of its measurements have no current "
+                f"NetCDF copy. Reprocess them first."))
+            return False
+        try:
+            return not container_holds_netcdf_copies(pub)
+        except Exception as exc:
+            _log.warning(
+                f"Could not read the container of publication "
+                f"'{pub.short_url}' (id {pub.id}), reason: {exc}. "
+                f"Leaving it alone.")
+            return False
 
     def handle(self, *args, **options):
 
@@ -63,8 +99,19 @@ class Command(BaseCommand):
             #  - has a container AND a DOI  -> skip (immutable, must not change)
             #  - missing its container      -> (re)create it, even if it has a DOI
             #  - otherwise (container, no DOI) -> renew
+            #  - asked to add open-format copies, container lacks them and
+            #    they all exist       -> rebuild, even with a DOI
             #
-            if has_container and pub.has_doi:
+            if (
+                has_container
+                and pub.has_doi
+                and options['add_open_format_copies']
+                and self._should_add_open_format_copies(pub)
+            ):
+                self.stdout.write(
+                    f"Adding NetCDF copies to the container of publication "
+                    f"'{pub.short_url}'.")
+            elif has_container and pub.has_doi:
                 num_skipped += 1
                 self.stdout.write(self.style.NOTICE(
                     f"Skipping publication '{pub.short_url}', because it already has a "
