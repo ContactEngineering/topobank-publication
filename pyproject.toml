@@ -29,7 +29,8 @@ classifiers = [
 ]
 dependencies = [
     'datacite',
-    'short_url'
+    'short_url',
+    'topobank-rest-api @ git+https://github.com/ContactEngineering/topobank-rest-api.git@main',
 ]
 
 [project.optional-dependencies]

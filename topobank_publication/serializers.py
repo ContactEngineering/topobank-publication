@@ -1,6 +1,7 @@
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from rest_framework.reverse import reverse
+from topobank_rest_api.supplib.serializers import permission_of_user
 
 from .models import CITATION_FORMAT_FLAVORS, Publication, PublicationCollection
 
@@ -76,9 +77,9 @@ class PublicationSerializer(serializers.HyperlinkedModelSerializer):
 
     def get_has_access_to_original_surface(self, obj):
         if obj.original_surface:
-            return obj.original_surface.has_permission(
-                self.context["request"].user, "view"
-            )
+            # Any permission includes viewing. The versions of a dataset share
+            # their original, so this is looked up once for all of them.
+            return permission_of_user(self.context, obj.original_surface) is not None
         return False
 
     @extend_schema_field(serializers.CharField())

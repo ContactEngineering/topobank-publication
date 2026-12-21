@@ -11,9 +11,9 @@ from django.http import (Http404, HttpResponseBadRequest,
 from django.shortcuts import HttpResponse, get_object_or_404, redirect
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import api_view
-from rest_framework.pagination import LimitOffsetPagination
 from rest_framework.response import Response
 from topobank.manager.models import Surface
+from topobank_rest_api.supplib.pagination import TopobankPaginator
 
 from .models import Publication, PublicationCollection
 from .schema_org import JSONLD_CONTENT_TYPE, schema_org_dataset
@@ -351,10 +351,21 @@ class PublicationViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
 ):
     serializer_class = PublicationSerializer
-    pagination_class = LimitOffsetPagination
+    # Everyone can list every publication, and each one is serialized with its
+    # citations: the list needs an upper bound
+    pagination_class = TopobankPaginator
 
     def get_queryset(self):
-        q = Publication.objects.all()
+        # Everything the serializer reads per publication: the dataset and its
+        # tags for the citations, the publisher, and who may view the original
+        q = Publication.objects.select_related(
+            "surface",
+            "publisher",
+            "original_surface__permissions",
+        ).prefetch_related(
+            "surface__tags",
+            "original_surface__permissions__user_permissions__user",
+        )
         order_by_version = False
         try:
             original_surface = int(
@@ -383,7 +394,7 @@ class PublicationCollectionViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet
 ):
     serializer_class = PublicationCollectionSerializer
-    pagination_class = LimitOffsetPagination
+    pagination_class = TopobankPaginator
 
     def get_queryset(self):
         return PublicationCollection.objects.all()

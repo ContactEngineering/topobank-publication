@@ -26,6 +26,10 @@ v1.14.0 (not yet released)
   for access rights, the download and who created the dataset and when
 - BUG: Downloading a published dataset whose data is partly missing shows a
   clear message instead of failing, and is not retried on every visit
+- API: The lists of publications and collections are paginated: 25 entries by
+  default, at most 100 with `limit`, in `{count, next, previous, results}`
+- PERF: Listing publications takes a fixed number of database queries instead
+  of twelve per publication
 
 v1.13.0 (04Aug26)
 -----------------
