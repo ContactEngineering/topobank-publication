@@ -9,7 +9,7 @@ from topobank.testing.factories import SurfaceFactory, Topography1DFactory
 from topobank.testing.utils import without_mock_permission_lookups
 from topobank_rest_api.supplib.pagination import TopobankPaginator
 
-from topobank_publication.models import Publication
+from topobank_publication.models import Publication, PublicationCollection
 
 
 def _publish(nb_datasets, authors):
@@ -83,3 +83,49 @@ def test_publication_list_is_paginated(
     response = api_client.get(url)
     assert len(response.data["results"]) == 1
     assert response.data["next"] is not None
+
+
+def _walk(api_client, url):
+    """The ids of every entry of a paginated list, page by page."""
+    ids = []
+    while url is not None:
+        data = api_client.get(url).data
+        ids += [entry["id"] for entry in data["results"]]
+        url = data["next"]
+    return ids
+
+
+@pytest.mark.django_db
+def test_publication_pages_list_each_publication_once(
+    api_client, example_authors, handle_usage_statistics
+):
+    """The pages follow a unique order, newest first, so following `next`
+    neither skips nor repeats a publication."""
+    publications = _publish(5, example_authors)
+    url = reverse("publication:publication-api-list")
+
+    ids = _walk(api_client, f"{url}?limit=2")
+
+    assert ids == [p.id for p in reversed(publications)]
+
+
+@pytest.mark.django_db
+def test_collection_pages_list_each_collection_once(
+    api_client, example_authors, handle_usage_statistics
+):
+    """The list of collections is paginated in a unique order too."""
+    publications = _publish(1, example_authors)
+    collections = []
+    for i in range(5):
+        collection = PublicationCollection.objects.create(
+            title=f"Collection {i}",
+            publisher=publications[0].publisher,
+            unique_hash=f"hash-{i}",
+        )
+        collection.publications.set(publications)
+        collections.append(collection)
+    url = reverse("publication:publication-collection-api-list")
+
+    ids = _walk(api_client, f"{url}?limit=2")
+
+    assert ids == [c.id for c in reversed(collections)]

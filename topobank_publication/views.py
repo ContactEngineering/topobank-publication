@@ -385,9 +385,11 @@ class PublicationViewSet(
             # TypeError: param absent (int(None)); ValueError: non-numeric value
             # such as ?surface=abc. Either way, skip this filter.
             pass
+        # Pages of a limit/offset list are stable only in a unique order: the
+        # newest first, or the latest version first for one dataset
         if order_by_version:
-            q = q.order_by("-version")
-        return q
+            return q.order_by("-version", "-id")
+        return q.order_by("-datetime", "-id")
 
 
 class PublicationCollectionViewSet(
@@ -397,4 +399,5 @@ class PublicationCollectionViewSet(
     pagination_class = TopobankPaginator
 
     def get_queryset(self):
-        return PublicationCollection.objects.all()
+        # A unique order, so that the pages of the list are stable
+        return PublicationCollection.objects.order_by("-datetime", "-id")
