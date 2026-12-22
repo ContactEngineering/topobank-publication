@@ -30,7 +30,9 @@ classifiers = [
 dependencies = [
     'datacite',
     'short_url',
-    'topobank-rest-api @ git+https://github.com/ContactEngineering/topobank-rest-api.git@main',
+    # Like topobank, topobank-rest-api is not on PyPI, which rejects
+    # dependencies given as URLs; it is installed alongside this plugin
+    #'topobank-rest-api',
 ]
 
 [project.optional-dependencies]
@@ -52,10 +54,6 @@ repository = 'https://github.com/ContactEngineering/topobank-publication'
 
 [tool.hatch.version]
 source = "vcs"
-
-[tool.hatch.metadata]
-# topobank-rest-api is installed from its Git repository
-allow-direct-references = true
 
 [tool.hatch.build]
 # `.gitignore` contains a bare `static/` pattern, meant for a webpack output

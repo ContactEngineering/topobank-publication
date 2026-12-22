@@ -64,6 +64,7 @@ jobs:
         pip install \
           git+https://github.com/ContactEngineering/topobank.git \
           git+https://github.com/ContactEngineering/ce-ui.git \
+          git+https://github.com/ContactEngineering/topobank-rest-api.git \
           .[dev]
 
     - name: Test
