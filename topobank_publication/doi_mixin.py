@@ -153,7 +153,7 @@ class DOICreationMixin:
             details about what went wrong.
         """
         # Build DOI name from prefix and suffix
-        doi_name = f"{settings.PUBLICATION_DOI_PREFIX}/{self.get_doi_suffix()}"
+        doi_name = self.get_expected_doi_name()
 
         # Get metadata from subclass and validate it against the DataCite schema
         data = self._get_validated_metadata(doi_name)
@@ -170,6 +170,49 @@ class DOICreationMixin:
         self._save_doi_info(doi_name, data, requested_doi_state)
 
         _log.info(f"Done creating DOI for '{self.short_url}'.")
+
+    def get_expected_doi_name(self) -> str:
+        """Return the DOI name (prefix/suffix) this object has or would get."""
+        return f"{settings.PUBLICATION_DOI_PREFIX}/{self.get_doi_suffix()}"
+
+    def find_existing_doi(self) -> Dict[str, Any] | None:
+        """
+        Look up the DOI of this object at DataCite. Changes nothing.
+
+        Returns
+        -------
+        dict or None
+            The attributes of the DOI at DataCite, None if it does not exist.
+
+        Raises
+        ------
+        DOICreationException
+            If DataCite cannot be queried, or if the DOI exists but points
+            somewhere else than to this object.
+        """
+        doi_name = self.get_expected_doi_name()
+        try:
+            rest_client = DataCiteRESTClient(
+                username=settings.DATACITE_USERNAME,
+                password=settings.DATACITE_PASSWORD,
+                prefix=settings.PUBLICATION_DOI_PREFIX,
+                url=settings.DATACITE_API_URL,
+            )
+            attributes = rest_client.get_metadata(doi_name)
+        except DataCiteNotFoundError:
+            return None
+        except (DataCiteError, HttpError) as exc:
+            raise DOICreationException(
+                f"Looking up DOI '{doi_name}' failed, reason: {exc}"
+            ) from exc
+
+        url = attributes.get("url") or ""
+        if url.rstrip("/") != self.get_full_url().rstrip("/"):
+            raise DOICreationException(
+                f"DOI '{doi_name}' exists but points to '{url}' instead of "
+                f"'{self.get_full_url()}'."
+            )
+        return attributes
 
     def adopt_existing_doi(self) -> bool:
         """
@@ -191,32 +234,13 @@ class DOICreationMixin:
         Raises
         ------
         DOICreationException
-            If DataCite cannot be queried, or if the DOI exists but points
-            somewhere else than to this object.
+            See `find_existing_doi`.
         """
-        doi_name = f"{settings.PUBLICATION_DOI_PREFIX}/{self.get_doi_suffix()}"
-        try:
-            rest_client = DataCiteRESTClient(
-                username=settings.DATACITE_USERNAME,
-                password=settings.DATACITE_PASSWORD,
-                prefix=settings.PUBLICATION_DOI_PREFIX,
-                url=settings.DATACITE_API_URL,
-            )
-            attributes = rest_client.get_metadata(doi_name)
-        except DataCiteNotFoundError:
+        attributes = self.find_existing_doi()
+        if attributes is None:
             return False
-        except (DataCiteError, HttpError) as exc:
-            raise DOICreationException(
-                f"Looking up DOI '{doi_name}' failed, reason: {exc}"
-            ) from exc
 
-        url = attributes.get("url") or ""
-        if url.rstrip("/") != self.get_full_url().rstrip("/"):
-            raise DOICreationException(
-                f"DOI '{doi_name}' exists but points to '{url}' instead of "
-                f"'{self.get_full_url()}'."
-            )
-
+        doi_name = self.get_expected_doi_name()
         self.doi_name = doi_name
         self.doi_state = attributes["state"]
         self.save(update_fields=["doi_name", "doi_state"])

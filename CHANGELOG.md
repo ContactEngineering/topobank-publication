@@ -21,7 +21,7 @@ v1.13.1 (not yet released)
 - BUG: A published dataset no longer loses its DOI when its download is built
   while the DOI is being registered
 - BUG: Completing missing DOIs records a DOI that is already registered instead
-  of failing to register it again
+  of failing to register it again; the dry run lists what would be done
 
 v1.13.0 (22Dec26)
 -----------------

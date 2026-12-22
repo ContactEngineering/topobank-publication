@@ -78,14 +78,29 @@ def test_a_registered_doi_is_recorded_and_not_created_again(lost, settings):
     assert [call[0] for call in client.method_calls] == ["get_metadata"]
 
 
-def test_a_dry_run_changes_nothing(lost):
+@pytest.mark.parametrize(
+    "lookup, outcome",
+    [
+        ({}, "already registered, would be recorded"),
+        ({"side_effect": DataCiteNotFoundError()}, "not registered, would be created"),
+        ({"return_value": {"url": "https://example.org/", "state": "findable"}}, "failed: "),
+    ],
+)
+def test_a_dry_run_says_what_would_be_done_and_changes_nothing(
+    lost, capsys, mocker, lookup, outcome
+):
     pub, client = lost
+    client.get_metadata.configure_mock(**lookup)
+    create = mocker.patch.object(Publication, "create_doi")
 
     call_command("complete_dois")
 
+    line = f"{pub.short_url}  {pub.get_expected_doi_name()}  {outcome}"
+    assert line in capsys.readouterr().out
+    create.assert_not_called()
     pub.refresh_from_db()
     assert pub.doi_name == ""
-    assert client.method_calls == []
+    assert [call[0] for call in client.method_calls] == ["get_metadata"]
 
 
 def test_a_doi_unknown_to_datacite_is_created(lost, mocker):
