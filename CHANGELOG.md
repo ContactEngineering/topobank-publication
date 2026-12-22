@@ -15,7 +15,7 @@ Style for this changelog (keep to it so entries stay uniform):
 - Small related fixes may share one bullet. No trailing period on bullets.
 -->
 
-v1.14.0 (22Dec26)
+v1.13.0 (22Dec26)
 -----------------
 
 - ENH: A new version of a dataset can describe what changed since the previous
@@ -24,19 +24,15 @@ v1.14.0 (22Dec26)
   and that the measured variable is surface height, with its unit
 - ENH: The schema.org description also uses Dublin Core, DCAT and PROV terms
   for access rights, the download and who created the dataset and when
+- ENH: The v2 dataset API embeds a publication summary (DOI, license, authors,
+  date, version, download), so the dataset list needs no request per row
 - BUG: Downloading a published dataset whose data is partly missing shows a
   clear message instead of failing, and is not retried on every visit
 - API: The lists of publications and collections are paginated: 25 entries by
   default, at most 100 with `limit`, in `{count, next, previous, results}`
 - PERF: Listing publications takes a fixed number of database queries instead
   of twelve per publication
-- MAINT: Works with TopoBank 1.77 and topobank-rest-api 1.5
-
-v1.13.0 (04Aug26)
------------------
-
-- ENH: The v2 dataset API embeds a publication summary (DOI, license, authors,
-  date, version, download), so the dataset list needs no request per row
+- MAINT: Works with TopoBank 1.77 and topobank-rest-api 1.2
 
 v1.12.0 (03Aug26)
 -----------------
