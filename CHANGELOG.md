@@ -15,8 +15,8 @@ Style for this changelog (keep to it so entries stay uniform):
 - Small related fixes may share one bullet. No trailing period on bullets.
 -->
 
-v1.14.0 (not yet released)
---------------------------
+v1.14.0 (22Dec26)
+-----------------
 
 - ENH: A new version of a dataset can describe what changed since the previous
   one; the description is shown by the API and included in the DOI record
@@ -30,6 +30,7 @@ v1.14.0 (not yet released)
   default, at most 100 with `limit`, in `{count, next, previous, results}`
 - PERF: Listing publications takes a fixed number of database queries instead
   of twelve per publication
+- MAINT: Works with TopoBank 1.77 and topobank-rest-api 1.5
 
 v1.13.0 (04Aug26)
 -----------------
