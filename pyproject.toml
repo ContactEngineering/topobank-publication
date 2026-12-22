@@ -53,6 +53,10 @@ repository = 'https://github.com/ContactEngineering/topobank-publication'
 [tool.hatch.version]
 source = "vcs"
 
+[tool.hatch.metadata]
+# topobank-rest-api is installed from its Git repository
+allow-direct-references = true
+
 [tool.hatch.build]
 # `.gitignore` contains a bare `static/` pattern, meant for a webpack output
 # directory and for `staticfiles/`. It also matches this package's own static
