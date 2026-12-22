@@ -26,6 +26,9 @@ class Command(BaseCommand):
     and show what would be done, but do not really create DOIs or change the database.
 
     You need to give a special switch to get DOIs created.
+
+    A DOI which is already registered at DataCite, but missing in the database,
+    is not created again. It is recorded if it points to the publication.
     """
 
     def add_arguments(self, parser):
@@ -63,6 +66,7 @@ class Command(BaseCommand):
         #
         num_failed = 0
         num_success = 0
+        num_adopted = 0
         num_with = 0
         num_without = 0
 
@@ -79,8 +83,11 @@ class Command(BaseCommand):
             _log.info(f"Registering DOI for '{pub.short_url}', id {pub.id}, {pub_idx + 1}/{num_total}..")
             if options['do_it']:
                 try:
-                    pub.create_doi(force_draft=options['force_draft'])
-                    num_success += 1
+                    if pub.adopt_existing_doi():
+                        num_adopted += 1
+                    else:
+                        pub.create_doi(force_draft=options['force_draft'])
+                        num_success += 1
                 except Exception as exc:
                     _log.warning(f"Could not create DOI for publication '{pub.short_url}', reason: {exc}")
                     num_failed += 1
@@ -88,7 +95,8 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(
             f"Statistics before run: #with DOI: {num_with}, #without DOI: {num_without}"))
         self.stdout.write(self.style.SUCCESS(
-            f"Statistics after run: #ok: {num_success}, #failed: {num_failed}, #skipped: {num_without}"))
+            f"Statistics after run: #created: {num_success}, #already registered: {num_adopted}, "
+            f"#failed: {num_failed}, #skipped: {num_with}"))
 
         if options['do_it']:
             self.stdout.write(self.style.SUCCESS("Done."))

@@ -340,7 +340,11 @@ class Publication(PublicationDOIMixin, models.Model):
             f"Saving container for publication with URL {self.short_url} to storage for later.."
         )
         container_bytes.seek(0)  # rewind
-        self.container.save(self.container_storage_path, container_bytes)
+        # Save only the container: this runs in a task while `create_doi` runs in
+        # the request, and `self` may have been loaded before the DOI was saved.
+        # Saving every field would overwrite the DOI with its old, empty value.
+        self.container.save(self.container_storage_path, container_bytes, save=False)
+        self.save(update_fields=["container"])
         _log.info("Done.")
 
     @staticmethod
