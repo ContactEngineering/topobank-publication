@@ -50,10 +50,12 @@ def test_welcome_page_statistics(
     response = api_client.get(reverse("manager:statistics"))
 
     assert response.data["nb_surfaces"] == 3
-    assert response.data["nb_surfaces_of_user"] == 3
+    # The published version is a copy and does not count
+    assert response.data["nb_surfaces_of_user"] == 2
     assert response.data["nb_topographies"] == 2
-    assert response.data["nb_topographies_of_user"] == 2
+    assert response.data["nb_topographies_of_user"] == 1
     assert response.data["nb_surfaces_shared_with_user"] == 0
+    assert response.data["nb_topographies_shared_with_user"] == 0
 
     response = api_client.get(reverse("analysis:statistics"))
 
@@ -68,10 +70,12 @@ def test_welcome_page_statistics(
     response = api_client.get(reverse("manager:statistics"))
 
     assert response.data["nb_surfaces"] == 3
-    assert response.data["nb_surfaces_of_user"] == 2
+    assert response.data["nb_surfaces_of_user"] == 0
     assert response.data["nb_topographies"] == 2
-    assert response.data["nb_topographies_of_user"] == 1
-    assert response.data["nb_surfaces_shared_with_user"] == 2
+    assert response.data["nb_topographies_of_user"] == 0
+    # The published version, which everybody can see, is not shared with the user
+    assert response.data["nb_surfaces_shared_with_user"] == 1
+    assert response.data["nb_topographies_shared_with_user"] == 0
 
     response = api_client.get(reverse("analysis:statistics"))
 
