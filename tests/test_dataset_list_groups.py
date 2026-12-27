@@ -102,35 +102,70 @@ def test_a_visitor_sees_the_public_part_of_a_union(
     assert len(listed) == len(set(listed))
 
 
+def _at(year):
+    return datetime(year, 6, 1, tzinfo=timezone.utc)
+
+
+def _date(surface, created, modified, published=None):
+    """Set the dates of a dataset; `update` leaves the automatic dates alone."""
+    Surface.objects.filter(pk=surface.pk).update(
+        created_at=_at(created), updated_at=_at(modified)
+    )
+    if published is not None:
+        Publication.objects.filter(surface=surface).update(datetime=_at(published))
+
+
 @pytest.mark.django_db
 def test_a_published_dataset_is_ordered_by_its_publication_date(
     api_client, example_authors
 ):
-    """Not by its other dates, also where those are later; an unpublished one by
+    """Not by its other dates, also where both are later; an unpublished one by
     the later of its two."""
-
-    def at(year):
-        return datetime(year, 6, 1, tzinfo=timezone.utc)
-
     user = UserFactory()
     original, published = _publish(user, "Published", example_authors)
     edited = SurfaceFactory(name="Edited", created_by=user)
     imported = SurfaceFactory(name="Imported", created_by=user)
-    # `update` leaves the automatic dates alone
-    Publication.objects.filter(surface=published).update(datetime=at(2021))
-    Surface.objects.filter(pk=published.pk).update(created_at=at(2020), updated_at=at(2025))
-    Surface.objects.filter(pk=original.pk).update(created_at=at(2019), updated_at=at(2019))
-    Surface.objects.filter(pk=edited.pk).update(created_at=at(2020), updated_at=at(2022))
+    # By either of its own dates the published one would be the newest
+    _date(published, created=2024, modified=2025, published=2021)
+    _date(original, created=2019, modified=2019)
+    _date(edited, created=2020, modified=2022)
     # Created later than modified, as an import with a recorded date can be
-    Surface.objects.filter(pk=imported.pk).update(created_at=at(2023), updated_at=at(2018))
+    _date(imported, created=2023, modified=2018)
 
     api_client.force_login(user)
 
     newest_first = [imported.id, edited.id, published.id, original.id]
     assert _listed(api_client, order="-date") == newest_first
     assert _listed(api_client, order="date") == newest_first[::-1]
-    # With the groups, and with the versions collapsed, as the list asks
     assert _listed(
-        api_client, order="-date", sharing_status="mine,shared,public", latest_versions="true"
+        api_client, order="-date", sharing_status="mine,shared,public"
     ) == newest_first
     assert _listed(api_client, order="-date", sharing_status="public") == [published.id]
+
+
+@pytest.mark.django_db
+def test_the_order_by_date_holds_with_versions_collapsed(
+    api_client, example_authors, settings
+):
+    """The older version of a dataset goes; the rest keep their order."""
+    # Publishing the same dataset twice in a row is rate-limited in production
+    settings.MIN_SECONDS_BETWEEN_SAME_SURFACE_PUBLICATIONS = 0
+    user = UserFactory()
+    original, first = _publish(user, "Published", example_authors)
+    second = Publication.publish(original, "cc0-1.0", user, example_authors).surface
+    edited = SurfaceFactory(name="Edited", created_by=user)
+    _date(first, created=2024, modified=2024, published=2020)
+    _date(second, created=2024, modified=2024, published=2023)
+    _date(original, created=2019, modified=2019)
+    _date(edited, created=2021, modified=2022)
+
+    api_client.force_login(user)
+
+    every_version = [second.id, edited.id, first.id, original.id]
+    assert _listed(api_client, order="-date") == every_version
+    collapsed = [second.id, edited.id, original.id]
+    assert _listed(api_client, order="-date", latest_versions="true") == collapsed
+    assert _listed(api_client, order="date", latest_versions="true") == collapsed[::-1]
+    assert _listed(
+        api_client, order="-date", latest_versions="true", sharing_status="public"
+    ) == [second.id]
