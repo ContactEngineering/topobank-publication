@@ -18,24 +18,43 @@ Style for this changelog (keep to it so entries stay uniform):
 v1.14.0 (not yet released)
 --------------------------
 
+- ENH: Each measurement of a published dataset can be downloaded on its own as
+  NetCDF, an open format, and the schema.org description lists these downloads
+- ENH: Renewing container files can add the NetCDF copy of each measurement to
+  containers built before these were bundled, on request also for those with a DOI
+
+v1.13.2 (23Dec26)
+-----------------
+- CI: A release tag creates its page on GitHub from the changelog and uploads the
+  package to PyPI
+- CI: New commits are checked for passwords, keys and tokens
+
+v1.13.1 (23Dec26)
+-----------------
+
+- BUG: A published dataset no longer loses its DOI when its download is built
+  while the DOI is being registered
+- BUG: Completing missing DOIs records a DOI that is already registered instead
+  of failing to register it again; the dry run lists what would be done
+
+v1.13.0 (22Dec26)
+-----------------
+
 - ENH: A new version of a dataset can describe what changed since the previous
   one; the description is shown by the API and included in the DOI record
 - ENH: The schema.org description of a dataset states the size of its download
   and that the measured variable is surface height, with its unit
 - ENH: The schema.org description also uses Dublin Core, DCAT and PROV terms
   for access rights, the download and who created the dataset and when
-- ENH: Each measurement of a published dataset can be downloaded on its own as
-  NetCDF, an open format, and the schema.org description lists these downloads
-- ENH: Renewing container files can add the NetCDF copy of each measurement to
-  containers built before these were bundled, on request also for those with a DOI
-- BUG: Downloading a published dataset whose data is partly missing shows a
-  clear message instead of failing, and is not retried on every visit
-
-v1.13.0 (04Aug26)
------------------
-
 - ENH: The v2 dataset API embeds a publication summary (DOI, license, authors,
   date, version, download), so the dataset list needs no request per row
+- BUG: Downloading a published dataset whose data is partly missing shows a
+  clear message instead of failing, and is not retried on every visit
+- API: The lists of publications and collections are paginated: 25 entries by
+  default, at most 100 with `limit`, in `{count, next, previous, results}`
+- PERF: Listing publications takes a fixed number of database queries instead
+  of twelve per publication
+- MAINT: Works with TopoBank 1.77 and topobank-rest-api 1.2
 
 v1.12.0 (03Aug26)
 -----------------

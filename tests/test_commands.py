@@ -15,6 +15,7 @@ def test_complete_dois(mocker, settings):
     PublicationFactory()
 
     settings.PUBLICATION_DOI_MANDATORY = True
+    mocker.patch('topobank_publication.models.Publication.adopt_existing_doi', return_value=False)
     m = mocker.patch('topobank_publication.models.Publication.create_doi')
 
     call_command('complete_dois', do_it=True, force_draft=True)

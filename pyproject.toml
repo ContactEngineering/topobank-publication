@@ -29,7 +29,10 @@ classifiers = [
 ]
 dependencies = [
     'datacite',
-    'short_url'
+    'short_url',
+    # Like topobank, topobank-rest-api is not on PyPI, which rejects
+    # dependencies given as URLs; it is installed alongside this plugin
+    #'topobank-rest-api',
 ]
 
 [project.optional-dependencies]

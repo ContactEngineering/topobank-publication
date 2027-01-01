@@ -151,6 +151,12 @@ class Publication(PublicationDOIMixin, models.Model):
         )
         return s
 
+    def _keywords(self):
+        """The keywords of a citation: the default ones and the tags of the
+        dataset. The tags are read with `all()` so that a list of publications
+        can prefetch them."""
+        return [*DEFAULT_KEYWORDS, *(t.name for t in self.surface.tags.all())]
+
     def _get_citation_as_ris(self):
         # see http://refdb.sourceforge.net/manual-0.9.6/sect1-ris-format.html
         # or  https://en.wikipedia.org/wiki/RIS_(file_format)
@@ -180,10 +186,8 @@ class Publication(PublicationDOIMixin, models.Model):
         add("N1", self.surface.description)
 
         # add keywords, defaults ones and tags
-        for kw in DEFAULT_KEYWORDS:
+        for kw in self._keywords():
             add("KW", kw)
-        for t in self.surface.tags.all():
-            add("KW", t.name)
 
         # End of record, must be empty and last tag
         add("ER", "")
@@ -193,9 +197,7 @@ class Publication(PublicationDOIMixin, models.Model):
     def _get_citation_as_bibtex(self):
         title = f"{self.surface.name} (Version {self.version})"
         shortname = f"{self.surface.name}_v{self.version}".lower().replace(" ", "_")
-        keywords = ",".join(DEFAULT_KEYWORDS)
-        if self.surface.tags.count() > 0:
-            keywords += "," + ",".join(t.name for t in self.surface.tags.all())
+        keywords = ",".join(self._keywords())
 
         s = """
         @misc{{
@@ -221,9 +223,7 @@ class Publication(PublicationDOIMixin, models.Model):
 
     def _get_citation_as_biblatex(self):
         shortname = f"{self.surface.name}_v{self.version}".lower().replace(" ", "_")
-        keywords = ",".join(DEFAULT_KEYWORDS)
-        if self.surface.tags.count() > 0:
-            keywords += "," + ",".join(t.name for t in self.surface.tags.all())
+        keywords = ",".join(self._keywords())
 
         s = """
         @online{{
@@ -340,7 +340,11 @@ class Publication(PublicationDOIMixin, models.Model):
             f"Saving container for publication with URL {self.short_url} to storage for later.."
         )
         container_bytes.seek(0)  # rewind
-        self.container.save(self.container_storage_path, container_bytes)
+        # Save only the container: this runs in a task while `create_doi` runs in
+        # the request, and `self` may have been loaded before the DOI was saved.
+        # Saving every field would overwrite the DOI with its old, empty value.
+        self.container.save(self.container_storage_path, container_bytes, save=False)
+        self.save(update_fields=["container"])
         _log.info("Done.")
 
     @staticmethod
