@@ -15,6 +15,14 @@ Style for this changelog (keep to it so entries stay uniform):
 - Small related fixes may share one bullet. No trailing period on bullets.
 -->
 
+v1.14.0 (not yet released)
+--------------------------
+
+- ENH: Each measurement of a published dataset can be downloaded on its own as
+  NetCDF, an open format, and the schema.org description lists these downloads
+- ENH: Renewing container files can add the NetCDF copy of each measurement to
+  containers built before these were bundled, on request also for those with a DOI
+
 v1.13.2 (23Dec26)
 -----------------
 - CI: A release tag creates its page on GitHub from the changelog and uploads the
