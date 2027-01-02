@@ -123,6 +123,25 @@ def test_measurement_without_current_copy_is_not_found(client, processed_pub):
 
 
 @pytest.mark.django_db
+def test_copy_missing_in_storage_is_not_found(client, processed_pub):
+    measurement, copy = netcdf_copies(processed_pub)[0]
+    copy.file.storage.delete(copy.file.name)
+
+    response = client.get(_measurement_url(processed_pub, measurement))
+
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_limit_counts_measurements_with_a_copy(processed_pub):
+    first, second = processed_pub.surface.topography_set.all()
+    assert [m for m, _ in netcdf_copies(processed_pub, limit=1)] == [first]
+
+    _outdate(first)
+    assert [m for m, _ in netcdf_copies(processed_pub, limit=1)] == [second]
+
+
+@pytest.mark.django_db
 def test_copies_are_listed_as_downloads(rf, processed_pub):
     described = schema_org_dataset(processed_pub, rf.get("/go/abcde/"))
 
@@ -245,12 +264,29 @@ def test_container_with_doi_is_left_alone_by_default(old_pub_with_doi):
     assert not container_holds_netcdf_copies(old_pub_with_doi)
 
 
+def _original_files(publication):
+    """Contents of the container other than metadata and NetCDF copies."""
+    with publication.container.open("rb") as stored, zipfile.ZipFile(stored) as zf:
+        return {
+            name: zf.read(name)
+            for name in zf.namelist()
+            if name not in ("index.json", "meta.yml")
+            and not name.startswith("other/datacite-")
+            and not name.endswith(".nc")
+        }
+
+
 @pytest.mark.django_db
 def test_copies_are_added_to_a_container_with_doi_on_request(old_pub_with_doi):
+    original = _original_files(old_pub_with_doi)
+    assert len(original) >= 2  # at least the data file of each measurement
+
     call_command("renew_containers", "--add-open-format-copies")
 
     old_pub_with_doi.refresh_from_db()
     assert container_holds_netcdf_copies(old_pub_with_doi)
+    # The files that were published are the same, under the same names
+    assert _original_files(old_pub_with_doi) == original
 
 
 @pytest.mark.django_db

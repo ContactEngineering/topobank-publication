@@ -141,7 +141,7 @@ def _measurement_distributions(publication, request):
     proprietary format, and is one large archive. These are the same heights,
     one measurement at a time, in an open format.
     """
-    copies = netcdf_copies(publication)[:MAX_MEASUREMENT_DISTRIBUTIONS]
+    copies = netcdf_copies(publication, limit=MAX_MEASUREMENT_DISTRIBUTIONS)
     distributions = []
     for measurement, copy in copies:
         url = request.build_absolute_uri(

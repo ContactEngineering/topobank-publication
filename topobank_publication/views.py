@@ -327,8 +327,16 @@ def download_measurement_netcdf(request, short_url, measurement_id):
 
     # Streamed: a measurement can be large, and reading it whole would hold it
     # in the memory of the web worker for every concurrent download
+    try:
+        stored = copy.open("rb")
+    except FileNotFoundError:
+        _log.error(
+            f"The NetCDF copy of measurement {measurement.pk} of publication "
+            f"'{pub.short_url}' is missing in storage."
+        )
+        raise Http404()
     response = FileResponse(
-        copy.open("rb"),
+        stored,
         as_attachment=True,
         filename=netcdf_filename(pub, measurement),
         content_type=NETCDF_MIME_TYPE,

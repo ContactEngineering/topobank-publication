@@ -13,7 +13,7 @@ metadata of the measurement describes.
 
 import zipfile
 
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef
 from django.utils.text import slugify
 from topobank.files.models import Manifest
 from topobank.manager.import_zip import load_container_metadata
@@ -29,7 +29,7 @@ def netcdf_filename(publication, measurement):
     return f"ce-{publication.short_url}-{measurement.pk}-{name}.nc"
 
 
-def netcdf_copies(publication):
+def netcdf_copies(publication, limit=None):
     """
     Find the current NetCDF copies of the measurements of a publication.
 
@@ -37,6 +37,8 @@ def netcdf_copies(publication):
     ----------
     publication : Publication
         The publication whose measurements to look at.
+    limit : int, optional
+        Find at most this many, without loading the other measurements.
 
     Returns
     -------
@@ -44,10 +46,16 @@ def netcdf_copies(publication):
         The measurements that have a current copy, each with the file holding
         it, in the order measurements are listed everywhere else.
     """
+    # Only measurements with a copy are loaded, so that the limit counts those
     measurements = list(
         publication.surface.topography_set.filter(
-            derived__isnull=False, derived_version=F("data_version")
-        )
+            Exists(
+                Manifest.objects.filter(
+                    folder_id=OuterRef("derived_id"), filename=SQUEEZED_FILENAME
+                )
+            ),
+            derived_version=F("data_version"),
+        )[:limit]
     )
     copies = {
         manifest.folder_id: manifest
