@@ -10,10 +10,13 @@ import io
 import json
 import zipfile
 
+import numpy as np
 import pytest
 import yaml
+from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.urls import reverse
+from SurfaceTopography import Topography
 from topobank.testing.factories import (SurfaceFactory, Topography1DFactory,
                                         Topography2DFactory, UserFactory)
 
@@ -179,6 +182,21 @@ def test_unprocessed_measurements_are_not_listed(rf, processed_pub):
     assert len(described["distribution"]) == 1
 
 
+def _bundled_copies(zf):
+    """Names of the NetCDF copies in a container, as its metadata states them;
+    other NetCDF files are what users uploaded."""
+    names = zf.namelist()
+    if "index.json" in names:
+        meta = json.loads(zf.read("index.json"))
+    else:
+        meta = yaml.safe_load(zf.read("meta.yml"))
+    return {
+        measurement["datafile"].get("squeezed-netcdf")
+        for surface in meta["surfaces"]
+        for measurement in surface["topographies"]
+    } - {None}
+
+
 def _store_container_without_copies(publication, legacy=False):
     """Replace the container by one as built before copies were bundled.
 
@@ -187,10 +205,11 @@ def _store_container_without_copies(publication, legacy=False):
     publication.renew_container()
     with publication.container.open("rb") as stored:
         original = zipfile.ZipFile(io.BytesIO(stored.read()))
+    copies = _bundled_copies(original)
     stripped = io.BytesIO()
     with zipfile.ZipFile(stripped, "w") as zf:
         for name in original.namelist():
-            if name.endswith(".nc"):
+            if name in copies:
                 continue
             content = original.read(name)
             if name == "index.json":
@@ -247,6 +266,33 @@ def test_copies_are_added_to_a_legacy_container_with_doi(processed_pub):
     assert container_holds_netcdf_copies(processed_pub)
 
 
+@pytest.mark.django_db
+def test_an_uploaded_netcdf_file_is_kept(
+    tmp_path, example_authors, django_capture_on_commit_callbacks
+):
+    """A NetCDF file somebody uploaded is an original, not a copy."""
+    path = tmp_path / "upload.nc"
+    heights = np.arange(100, dtype=float).reshape(10, 10)
+    Topography(heights, (1.0, 1.0), unit="um").to_netcdf(str(path))
+    user = UserFactory()
+    surface = SurfaceFactory(created_by=user)
+    measurement = Topography2DFactory(surface=surface)
+    measurement.datafile.filename = "upload.nc"
+    measurement.datafile.save_file(ContentFile(path.read_bytes()))
+    measurement.refresh_cache()
+    with django_capture_on_commit_callbacks(execute=True):
+        publication = Publication.publish(surface, "cc0-1.0", user, example_authors)
+    _store_container_without_copies(publication)
+    original = _original_files(publication)
+    assert path.read_bytes() in original.values()
+
+    call_command("renew_containers", "--add-open-format-copies")
+
+    publication.refresh_from_db()
+    assert container_holds_netcdf_copies(publication)
+    assert _original_files(publication) == original
+
+
 @pytest.fixture
 def old_pub_with_doi(processed_pub):
     """A publication with a DOI whose container predates the copies."""
@@ -267,12 +313,13 @@ def test_container_with_doi_is_left_alone_by_default(old_pub_with_doi):
 def _original_files(publication):
     """Contents of the container other than metadata and NetCDF copies."""
     with publication.container.open("rb") as stored, zipfile.ZipFile(stored) as zf:
+        copies = _bundled_copies(zf)
         return {
             name: zf.read(name)
             for name in zf.namelist()
             if name not in ("index.json", "meta.yml")
             and not name.startswith("other/datacite-")
-            and not name.endswith(".nc")
+            and name not in copies
         }
 
 
